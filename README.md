@@ -103,3 +103,43 @@ export LENDING_CLUB_CSV=path/to/lending_club_loan_two.csv   # PowerShell: $env:L
 python LendingCLubEda.py   # exploratory analysis
 python LendingClub.py      # modelling
 ```
+
+---
+
+## v2: leak-free risk model and API (`lending/`)
+
+```bash
+pip install -r requirements-api.txt
+python -m lending.train --csv lending_club_loan_two.csv     # temporal evaluation, then fits and saves the model
+python -m lending.api                                       # http://127.0.0.1:8000/docs  (POST /score)
+```
+
+`/score` returns the default probability, a Low/Medium/High band (P(default) < 15% / < 30% / above), the top reasons (what-if: the change when that feature is set to a typical value) and a plain-language explanation. With `LLM_PROVIDER` set (Ollama, Groq, Gemini, OpenRouter; see `.env.example`) an LLM may reword the explanation from the band and factor names only; if it drops the band the rule text is used. Saved models are sha256-checked before loading.
+
+### Why the original script's numbers were misleading (measured on the 396k-loan file)
+
+| Issue in `LendingClub.py` | Effect |
+|---|---|
+| SMOTE is applied **before** the train/test split, so synthetic copies of training rows land in the test set | Same recipe, 80k-row sample, Random Forest: **AUC 0.893 with the leak vs 0.654 when split first** |
+| `LabelEncoder` makes Charged Off = 0, Fully Paid = 1, and `predict_proba[:, 1]` is then labelled "risk" | The risk score was **inverted**: the safest borrowers were shown as "High Risk" |
+| Accuracy as the headline on an 80/20 class split | Always predicting "Fully Paid" already scores ~80%; the honest split-first model scored 72.9% accuracy |
+| Random split on loans from 2007-2016 | A model should be judged on later loans than it trained on |
+| Nominal categories (home ownership, purpose) integer-coded | Imposes a meaningless order |
+
+The v2 pipeline fixes these: one-hot encoding and imputation inside the sklearn pipeline (fit on training rows only), class weighting instead of SMOTE, target = default (Charged Off = 1), and a **temporal split** (train on earlier loans, test on later ones). Only fields known at origination are used.
+
+Out-of-time results on the real file (316,824 train / 79,206 test loans, default rate 20%):
+
+| Model | ROC-AUC | PR-AUC | Brier |
+|---|---|---|---|
+| Grade only | 0.686 | 0.319 | 0.180 |
+| Logistic regression | 0.711 | 0.365 | 0.237 |
+| Gradient boosting (served) | **0.722** | **0.383** | **0.145** |
+
+So the realistic ceiling here is about 0.72 AUC: the model adds a little over lender grade. It is a statistical estimate, not a credit decision, and has not been audited for fairness; do not use it for real lending.
+
+The original scripts (`LendingClub.py`, `LendingCLubEda.py`) are kept unchanged for reference.
+
+```bash
+pip install -r requirements-dev.txt && python -m pytest     # 12 tests on synthetic data, no CSV needed
+```
