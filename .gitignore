@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
+*.joblib
+*.joblib.sha256
+loan_risk_analysis_results.csv
