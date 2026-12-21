@@ -91,3 +91,15 @@ Uses `predict_proba()` from XGBoost to assign:
 ```python
 sample_data = np.array([[15000, 1, 12.5, 500, 2, 5, 1, 60000, 1, 3, 18]])
 results = predict_risk_with_score(sample_data)
+
+---
+
+## Run
+
+```bash
+pip install -r requirements.txt
+# Download lending_club_loan_two.csv (Kaggle: "Lending Club Loan Data") and point to it:
+export LENDING_CLUB_CSV=path/to/lending_club_loan_two.csv   # PowerShell: $env:LENDING_CLUB_CSV="..."
+python LendingCLubEda.py   # exploratory analysis
+python LendingClub.py      # modelling
+```

@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 import seaborn as sns
@@ -11,7 +12,7 @@ from sklearn.metrics import accuracy_score, confusion_matrix, classification_rep
 from imblearn.over_sampling import SMOTE
 
 # Load Dataset
-df = pd.read_csv("C:\\Users\\UMANG JAISWAL N\\OneDrive\\Desktop\\SEM - 4\\PA LAB\\lending_club_loan_two.csv\\lending_club_loan_two.csv")
+df = pd.read_csv(os.environ.get("LENDING_CLUB_CSV", "lending_club_loan_two.csv"))  # path to the Kaggle CSV
 
 # Feature Selection
 selected_features = ['loan_amnt', 'term', 'int_rate', 'installment', 'grade', 'emp_length',
