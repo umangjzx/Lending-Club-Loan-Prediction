@@ -14,6 +14,47 @@ To build a robust ML pipeline that:
 
 ---
 
+## Architecture
+
+Two code paths share the same CSV: the original scripts and the v2 `lending/` package with an API (derived from `LendingClub.py`, `LendingCLubEda.py`, `lending/`, `Dockerfile`).
+
+```mermaid
+flowchart LR
+    csv["lending_club_loan_two.csv<br/>LENDING_CLUB_CSV"] --> eda["LendingCLubEda.py<br/>exploratory plots"]
+    csv --> orig["LendingClub.py<br/>original modelling script"]
+    orig --> out["loan_risk_analysis_results.csv"]
+    csv --> data["lending/data.py<br/>features, Charged Off = 1"]
+    data --> train["lending/train.py<br/>temporal evaluation, then fit"]
+    train --> model["lending/model.py<br/>pipeline, bands, reasons"]
+    model --> art["lending_model.joblib<br/>plus .sha256 file"]
+    art --> api["lending/api.py<br/>FastAPI GET /health, POST /score"]
+    api --> exp["lending/explain.py<br/>rule-based explanation"]
+    exp -.-> llm["lending/llm.py<br/>optional OpenAI-compatible LLM"]
+    client["API client"] --> api
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as lending/api.py
+    participant M as RiskModel
+    participant E as Explainer
+    participant L as Optional LLM
+    C->>A: POST /score with loan fields
+    A->>M: load model file, verify sha256
+    M-->>A: prob_default, risk band, reasons
+    A->>E: explain result
+    E->>L: reword if LLM_PROVIDER is set
+    L-->>E: text, used only if it keeps the band
+    E-->>A: explanation
+    A-->>C: score and explanation
+```
+
+- **Original scripts**: `LendingCLubEda.py` and `LendingClub.py` read the CSV from `LENDING_CLUB_CSV`; the latter writes `loan_risk_analysis_results.csv`.
+- **v2 package**: `lending/data.py` (features), `lending/model.py` (sklearn pipeline, risk bands, reason codes), `lending/train.py` (CLI).
+- **Serving**: `lending/api.py` (FastAPI), `lending/explain.py`, `lending/llm.py` (optional LLM, configured by environment variables), `Dockerfile` (runs `python -m lending.api`, model mounted at `/models`).
+- **Checks**: `tests/` and `.github/workflows/ci.yml`.
+
 ## 📂 Dataset
 
 - 📄 **File**: `lending_club_loan_two.csv`
@@ -83,14 +124,17 @@ XGBoost undergoes **hyperparameter tuning** using `RandomizedSearchCV`.
 
 ## 🧪 Risk Scoring System
 
-Uses `predict_proba()` from XGBoost to assign:
+Original script (`LendingClub.py`) uses `predict_proba()` from XGBoost to assign:
 - **Low Risk** (0.0 – 0.33)
 - **Medium Risk** (0.34 – 0.66)
 - **High Risk** (0.67 – 1.0)
 
+The v2 code (`lending/model.py`, see below) uses different bands: Low below 15%, Medium below 30%, High at 30% and above.
+
 ```python
 sample_data = np.array([[15000, 1, 12.5, 500, 2, 5, 1, 60000, 1, 3, 18]])
 results = predict_risk_with_score(sample_data)
+```
 
 ---
 
